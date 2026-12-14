@@ -103,7 +103,11 @@ static guint32 current_time(void)
 	WnckWindow *window;
 	gulong wnd;
 	Display *dpy;
-	Atom prop;
+	Atom prop, proptype;
+	int propfmt;
+	unsigned long propcount, propbytes; // unused
+	unsigned char *proptext; // unused
+	int fail = 0;
 	XEvent xevent;
 
 	window = get_current_window();
@@ -112,8 +116,21 @@ static guint32 current_time(void)
 
 	dpy = gdk_x11_get_default_xdisplay();
 	wnd = wnck_window_get_xid(window);
+
+	devilspie2_error_trap_push();
+
 	prop = my_wnck_atom_get("WM_NAME");
-	XChangeProperty(dpy, wnd, prop, XA_STRING, 8, PropModeAppend, NULL, 0);
+	XGetWindowProperty(dpy, wnd, prop, 0, 0, False, AnyPropertyType, &proptype, &propfmt, &propcount, &propbytes, &proptext);
+
+	/* If it's not one of the usual string types, don't even try; just fail it */
+	if (propfmt == XA_STRING || propfmt == my_wnck_atom_get("UTF8_STRING") || propfmt == my_wnck_atom_get("COMPOUND_TEXT"))
+		XChangeProperty(dpy, wnd, prop, propfmt, 8, PropModeAppend, NULL, 0);
+	else
+		fail = 1;
+
+	/* Error/failure exit: return a "useful" default time */
+	if (devilspie2_error_trap_pop() || fail)
+		return -1;
 
 	/* Wait for the event to succeed */
 	XIfEvent(dpy, &xevent, current_time_cb, GUINT_TO_POINTER(wnd));
@@ -547,7 +564,7 @@ int c_set_window_strut(lua_State *lua)
 		if (window) {
 			XChangeProperty(dpy,
 			                wnck_window_get_xid(window),
-			                XInternAtom(dpy, "_NET_WM_STRUT_PARTIAL", False), XA_CARDINAL,
+			                my_wnck_atom_get("_NET_WM_STRUT_PARTIAL"), XA_CARDINAL,
 			                32,
 			                PropModeReplace,
 			                (unsigned char*)struts,
@@ -578,12 +595,12 @@ int c_get_window_strut(lua_State *lua)
 	int len = 0;
 
 	gboolean ret = my_wnck_get_cardinal_list (wnck_window_get_xid(window),
-	                                          XInternAtom(dpy, "_NET_WM_STRUT_PARTIAL", False),
+	                                          my_wnck_atom_get("_NET_WM_STRUT_PARTIAL"),
 	                                          &struts, &len);
 	/* if that fails, try reading the older, deprecated property */
 	if (!ret)
 		ret = my_wnck_get_cardinal_list (wnck_window_get_xid(window),
-		                                 XInternAtom(dpy, "_NET_WM_STRUT", False),
+		                                 my_wnck_atom_get("_NET_WM_STRUT"),
 		                                 &struts, &len);
 
 	if (len) {
@@ -1413,12 +1430,11 @@ int c_get_window_frame_extents(lua_State *lua)
 		// _NET_FRAME_EXTENTS
 		// Calculation from geometries
 
-		Display *dpy = gdk_x11_get_default_xdisplay();
 		gulong *extents = 0;
 		int len = 0;
 
 		my_wnck_get_cardinal_list (wnck_window_get_xid(window),
-		                           XInternAtom(dpy, "_NET_FRAME_EXTENTS", False),
+		                           my_wnck_atom_get("_NET_FRAME_EXTENTS"),
 		                           &extents, &len);
 		if (len >= 4) {
 			// _NET_FRAME_EXTENTS

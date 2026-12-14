@@ -178,6 +178,8 @@ information:
     This is done by getting the owner (UID) of `/proc/<pid>/comm` with `stat()` 
     and mapping it to a username with `getpwuid()`.
 
+  *(Available from version 0.46)*
+
 * `get_window_geometry()`
   <a name="user-content-get-window-geometry" />
 
@@ -807,7 +809,9 @@ The rest of the commands are used to modify the properties of the windows:
 
   *(Available from version 0.46)*
 
-### Function aliases
+### Compatibility with older versions
+
+#### Function aliases
 
 * [`get_window_is_maximized`](#user-content-get_window_is_maximised)
   <a name="get_window_is_maximized" />
@@ -836,6 +840,20 @@ The rest of the commands are used to modify the properties of the windows:
 * [`focus`](#user-content-focus-window`)
   <a name="focus" />
 
+#### Alternative methods
+
+* [`millisleep`](#user-content-millisleep)
+
+  Both of these examples will sleep for 100 milliseconds.
+  ```lua
+  os.execute("sleep 0.1")
+  ```
+  If you have luaposix installed (package “lua-posix” in Debian etc.):
+  ```lua
+  nanosleep = require "posix.time".nanosleep
+  nanosleep{tv_nsec=100e6}
+  ```
+
 
 ### Simple script examples
 
@@ -861,8 +879,10 @@ if (get_application_name() == "Firefox") then
 end
 ```
 
-**Showing handling of conflict between `devilspie2` and other programs (in this case,
-`emacs`):**
+#### Showing handling of conflict between `devilspie2` and other programs
+
+
+##### emacs
 
 This example uses [millisleep](#user-content-millisleep) to enforce a short
 delay.
@@ -887,15 +907,27 @@ if win_class == "emacs" or win_class == "Emacs" then
   -- normally faster (and avoids a possible visual effect), or init.el –
   -- using this LISP statement:
   --   (push '(fullscreen .  maximized) default-frame-alist)
-  --
-  -- 'millisleep' is new to 0.46. The 0.1s delay for older versions:
-  --   option 1:
-  --     os.execute("sleep 0.1")
-  --   option 2 (needs luaposix):
-  --     nanosleep = require "posix.time".nanosleep
-  --     nanosleep{tv_nsec=100e6}
   millisleep(100)
   maximise() -- maximize() for compatibility with <0.45
+end
+```
+
+##### pidgin
+
+```lua
+-- Manage Pidgin windows independently by window role
+-- Useful if you do not use the buddy list and rely mainly on conversation windows (e.g., for IRC)
+if get_application_name() == "Pidgin" then
+  -- Pidgin lacks startup-state options and does not persist minimised/maximised window states
+  if get_window_role() == "buddy_list" then
+    -- Keep the pause: without it, a race condition causes intermittent
+    -- failures (~1 in 20 times) that are easy to miss in quick tests
+    millisleep(100)
+    minimise() -- minimize() for compatibility with <0.45
+
+  elseif get_window_role() == "conversation" then
+    maximise() -- maximize() for compatibility with <0.45
+  end
 end
 ```
 
@@ -917,3 +949,6 @@ See [AUTHORS](AUTHORS).
 
 * IRC: irc://irc.libera.chat/#devilspie2
 
+AI-generated output in patches or in bug reports may cause the patch or
+report to be ignored or treated as very low priority. Basically, **don't be
+sloppy**.
